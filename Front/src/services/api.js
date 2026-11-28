@@ -225,3 +225,23 @@ export const eventosApi = {
 export const dashboardApi = {
   resumen: () => request('/dashboard/resumen'),
 }
+
+// ---------------------------------------------------------------------------
+// Reportes (solo admin)
+// ---------------------------------------------------------------------------
+export const reportesApi = {
+  ventasDia: (fecha) => {
+    const qs = fecha ? `?fecha=${encodeURIComponent(fecha)}` : ''
+    return request(`/reportes/ventas-dia${qs}`)
+  },
+
+  eventos: (params = {}) => {
+    const query = new URLSearchParams()
+    if (params.evento_id) query.set('evento_id', params.evento_id)
+    if (params.estado) query.set('estado', params.estado)
+    if (params.fecha_inicio) query.set('fecha_inicio', params.fecha_inicio)
+    if (params.fecha_fin) query.set('fecha_fin', params.fecha_fin)
+    const qs = query.toString()
+    return request(`/reportes/eventos${qs ? `?${qs}` : ''}`)
+  },
+}

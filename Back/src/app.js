@@ -11,6 +11,7 @@ const productosRoutes  = require("./routes/productos");
 const ventasRoutes     = require("./routes/ventas");
 const eventosRoutes    = require("./routes/eventos");
 const dashboardRoutes  = require("./routes/dashboard");
+const reportesRoutes   = require("./routes/reportes");
 
 // Middlewares de auth
 const { verifyToken, requireRole } = require("./middleware/auth");
@@ -86,5 +87,8 @@ app.use("/api/inventario", verifyToken, requireRole("admin"), inventarioRoutes);
 
 // Dashboard: solo admin
 app.use("/api/dashboard", verifyToken, requireRole("admin"), dashboardRoutes);
+
+// Reportes PDF: solo admin
+app.use("/api/reportes", verifyToken, requireRole("admin"), reportesRoutes);
 
 module.exports = app;

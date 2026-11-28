@@ -4,8 +4,10 @@
  * y registra la venta de manera atómica con transacción.
  */
 import { useEffect, useMemo, useState } from 'react'
-import { Plus, Minus, Check, CheckCircle, AlertTriangle, ShoppingCart, Calendar } from 'lucide-react'
-import { productosApi, ventasApi, eventosApi } from '../services/api.js'
+import { Plus, Minus, Check, CheckCircle, AlertTriangle, ShoppingCart, Calendar, FileDown } from 'lucide-react'
+import { productosApi, ventasApi, eventosApi, reportesApi } from '../services/api.js'
+import { generarPdfVentasDia } from '../services/reportesPdf.js'
+import { useAuth } from '../context/AuthContext.jsx'
 import { fmtMoneda } from '../utils/formatters.js'
 
 const EMOJIS = {
@@ -16,9 +18,18 @@ const EMOJIS = {
 }
 
 export default function VentasPage() {
+  const { usuario } = useAuth()
+  const esAdmin = usuario?.rol === 'admin'
+  const hoyLocal = useMemo(() => {
+    const d = new Date()
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  }, [])
+
   const [productos, setProductos] = useState([])
   const [eventos, setEventos] = useState([])
   const [eventoSeleccionado, setEventoSeleccionado] = useState('')
+  const [fechaReporte, setFechaReporte] = useState(hoyLocal)
+  const [descargandoPdf, setDescargandoPdf] = useState(false)
   const [cargando, setCargando] = useState(true)
   const [orden, setOrden] = useState([]) // [{productoId, cantidad}]
   const [pago, setPago] = useState('efectivo')
@@ -130,24 +141,87 @@ export default function VentasPage() {
     }
   }
 
+  async function descargarCortePdf() {
+    if (!esAdmin || descargandoPdf) return
+    setDescargandoPdf(true)
+    setError(null)
+    setExito(null)
+    try {
+      const data = await reportesApi.ventasDia(fechaReporte)
+      generarPdfVentasDia(data)
+      if (!data.ventas || data.ventas.length === 0) {
+        setExito({
+          texto: `Se descargó el PDF del ${fechaReporte} (sin ventas activas registradas en esa fecha).`,
+        })
+      }
+    } catch (err) {
+      setError(err.message || 'No se pudo generar el PDF de ventas del día.')
+    } finally {
+      setDescargandoPdf(false)
+    }
+  }
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       {/* Cabecera */}
-      <div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}>
-          <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 26, fontWeight: 700, color: '#1c1917' }}>
-            Punto de venta
-          </h2>
-          <span style={{
-            background: '#d1fae5', color: '#065f46',
-            border: '1px solid #a7f3d0',
-            borderRadius: 6, padding: '3px 10px',
-            fontSize: 11, fontWeight: 700, letterSpacing: '0.05em',
-          }}>SISTEMA EN VIVO</span>
+      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+        <div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}>
+            <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 26, fontWeight: 700, color: '#1c1917' }}>
+              Punto de venta
+            </h2>
+            <span style={{
+              background: '#d1fae5', color: '#065f46',
+              border: '1px solid #a7f3d0',
+              borderRadius: 6, padding: '3px 10px',
+              fontSize: 11, fontWeight: 700, letterSpacing: '0.05em',
+            }}>SISTEMA EN VIVO</span>
+          </div>
+          <p style={{ fontSize: 13, color: '#78716c' }}>
+            Selecciona productos para cobrar. El stock de insumos se descuenta automáticamente del inventario según las recetas registradas.
+          </p>
         </div>
-        <p style={{ fontSize: 13, color: '#78716c' }}>
-          Selecciona productos para cobrar. El stock de insumos se descuenta automáticamente del inventario según las recetas registradas.
-        </p>
+
+        {esAdmin && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <input
+              type="date"
+              value={fechaReporte}
+              onChange={(e) => setFechaReporte(e.target.value)}
+              aria-label="Fecha del corte de ventas"
+              style={{
+                border: '1px solid #e7e5e4',
+                borderRadius: 8,
+                padding: '7px 10px',
+                fontSize: 13,
+                background: 'white',
+                color: '#1c1917',
+                outline: 'none',
+              }}
+            />
+            <button
+              type="button"
+              onClick={descargarCortePdf}
+              disabled={descargandoPdf || !fechaReporte}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                padding: '8px 14px',
+                borderRadius: 8,
+                border: '1px solid #6B3F1C',
+                background: descargandoPdf ? '#f5f5f4' : '#FFF8F2',
+                color: '#6B3F1C',
+                fontSize: 13,
+                fontWeight: 600,
+                cursor: descargandoPdf ? 'wait' : 'pointer',
+              }}
+            >
+              <FileDown size={15} />
+              {descargandoPdf ? 'Generando PDF…' : 'Descargar PDF Ventas del Día'}
+            </button>
+          </div>
+        )}
       </div>
 
       {exito && (

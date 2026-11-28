@@ -4,8 +4,10 @@
  * las ventas generadas por cada evento.
  */
 import { useEffect, useState, useMemo } from 'react'
-import { Plus, Calendar, MapPin, CheckCircle, AlertTriangle } from 'lucide-react'
-import { eventosApi } from '../services/api.js'
+import { Plus, Calendar, MapPin, CheckCircle, AlertTriangle, FileDown } from 'lucide-react'
+import { eventosApi, reportesApi } from '../services/api.js'
+import { generarPdfEventos } from '../services/reportesPdf.js'
+import { useAuth } from '../context/AuthContext.jsx'
 import { fmtMoneda, fmtFecha } from '../utils/formatters.js'
 
 function FieldRow({ label, children, required }) {
@@ -25,10 +27,13 @@ const inputStyle = {
 }
 
 export default function EventosPage({ soloLectura = false }) {
+  const { usuario } = useAuth()
+  const esAdmin = usuario?.rol === 'admin' && !soloLectura
   const [eventos, setEventos] = useState([])
   const [tipos, setTipos] = useState([])
   const [cargando, setCargando] = useState(true)
   const [guardando, setGuardando] = useState(false)
+  const [descargandoPdf, setDescargandoPdf] = useState(false)
   const [agregando, setAgregando] = useState(false)
   const [mensaje, setMensaje] = useState(null)
   const [error, setError] = useState(null)
@@ -126,10 +131,28 @@ export default function EventosPage({ soloLectura = false }) {
     setError(null)
   }
 
+  async function descargarEventosPdf(eventoId = null) {
+    if (!esAdmin || descargandoPdf) return
+    setDescargandoPdf(true)
+    setError(null)
+    setMensaje(null)
+    try {
+      const data = await reportesApi.eventos(eventoId ? { evento_id: eventoId } : {})
+      generarPdfEventos(data)
+      if (!data.eventos || data.eventos.length === 0) {
+        setMensaje({ tipo: 'ok', texto: 'Se descargó el PDF (sin eventos registrados todavía).' })
+      }
+    } catch (err) {
+      setError(err.message || 'No se pudo generar el PDF de eventos.')
+    } finally {
+      setDescargandoPdf(false)
+    }
+  }
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
       {/* Cabecera */}
-      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
+      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}>
             <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 26, fontWeight: 700, color: '#1c1917' }}>
@@ -147,18 +170,36 @@ export default function EventosPage({ soloLectura = false }) {
           </p>
         </div>
         {!soloLectura && (
-          <button
-            onClick={() => { setAgregando(true); setError(null); setMensaje(null); }}
-            style={{
-              display: 'inline-flex', alignItems: 'center', gap: 6,
-              padding: '8px 16px', borderRadius: 8, border: 'none',
-              background: '#6B3F1C', color: '#FFF8F2',
-              fontSize: 13, fontWeight: 500, cursor: 'pointer',
-              flexShrink: 0,
-            }}
-          >
-            <Plus size={14} /> Nuevo evento
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            {esAdmin && (
+              <button
+                type="button"
+                onClick={() => descargarEventosPdf(null)}
+                disabled={descargandoPdf}
+                style={{
+                  display: 'inline-flex', alignItems: 'center', gap: 6,
+                  padding: '8px 14px', borderRadius: 8, border: '1px solid #6B3F1C',
+                  background: descargandoPdf ? '#f5f5f4' : '#FFF8F2', color: '#6B3F1C',
+                  fontSize: 13, fontWeight: 600, cursor: descargandoPdf ? 'wait' : 'pointer',
+                  flexShrink: 0,
+                }}
+              >
+                <FileDown size={15} /> {descargandoPdf ? 'Generando PDF…' : 'Descargar PDF Eventos'}
+              </button>
+            )}
+            <button
+              onClick={() => { setAgregando(true); setError(null); setMensaje(null); }}
+              style={{
+                display: 'inline-flex', alignItems: 'center', gap: 6,
+                padding: '8px 16px', borderRadius: 8, border: 'none',
+                background: '#6B3F1C', color: '#FFF8F2',
+                fontSize: 13, fontWeight: 500, cursor: 'pointer',
+                flexShrink: 0,
+              }}
+            >
+              <Plus size={14} /> Nuevo evento
+            </button>
+          </div>
         )}
       </div>
 
@@ -326,9 +367,27 @@ export default function EventosPage({ soloLectura = false }) {
                         {fmtMoneda(ventasTotal)}
                       </p>
                     </div>
-                    <span style={{ fontSize: 11, color: '#a8a29e' }}>
-                      {ev.transacciones_count || 0} tickets
-                    </span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <span style={{ fontSize: 11, color: '#a8a29e' }}>
+                        {ev.transacciones_count || 0} tickets
+                      </span>
+                      {esAdmin && (
+                        <button
+                          type="button"
+                          onClick={() => descargarEventosPdf(ev.id)}
+                          disabled={descargandoPdf}
+                          title="Descargar PDF de este evento"
+                          style={{
+                            display: 'inline-flex', alignItems: 'center', gap: 4,
+                            padding: '4px 8px', borderRadius: 6, border: '1px solid #e7e5e4',
+                            background: '#fafaf9', color: '#6B3F1C',
+                            fontSize: 11, fontWeight: 600, cursor: descargandoPdf ? 'wait' : 'pointer',
+                          }}
+                        >
+                          <FileDown size={12} /> PDF
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
               </div>

@@ -284,6 +284,40 @@ async function run() {
     assert(status === 200, `Status esperado 200, recibido ${status}`);
     assert(Array.isArray(body), "debe responder un arreglo");
   });
+
+  // 5. Reportes PDF (exclusivo admin)
+  await test("Reportes rechazan petición sin token con 401", async () => {
+    const r1 = await get("/reportes/ventas-dia", null);
+    assert(r1.status === 401, `Esperaba 401, recibí ${r1.status}`);
+    const r2 = await get("/reportes/eventos", null);
+    assert(r2.status === 401, `Esperaba 401, recibí ${r2.status}`);
+  });
+
+  await test("Reportes bloquean a cajero con 403", async () => {
+    const r1 = await get("/reportes/ventas-dia", tokenCajero);
+    assert(r1.status === 403, `Esperaba 403, recibí ${r1.status}`);
+    const r2 = await get("/reportes/eventos", tokenCajero);
+    assert(r2.status === 403, `Esperaba 403, recibí ${r2.status}`);
+  });
+
+  await test("GET /reportes/ventas-dia valida formato de fecha y responde 200 a admin", async () => {
+    const invalida = await get("/reportes/ventas-dia?fecha=2026-99-99", tokenAdmin);
+    assert(invalida.status === 400, `Fecha inválida esperaba 400, recibí ${invalida.status}`);
+
+    const { status, body } = await get("/reportes/ventas-dia", tokenAdmin);
+    assert(status === 200, `Esperaba 200, recibí ${status}`);
+    assert(body.fecha && body.resumen !== undefined, "Debe incluir fecha y resumen");
+    assert(Array.isArray(body.por_metodo_pago), "por_metodo_pago debe ser arreglo");
+    assert(Array.isArray(body.productos_mas_vendidos), "productos_mas_vendidos debe ser arreglo");
+    assert(Array.isArray(body.ventas), "ventas debe ser arreglo");
+  });
+
+  await test("GET /reportes/eventos responde 200 a admin con resumen y eventos", async () => {
+    const { status, body } = await get("/reportes/eventos", tokenAdmin);
+    assert(status === 200, `Esperaba 200, recibí ${status}`);
+    assert(body.resumen_global !== undefined, "Debe incluir resumen_global");
+    assert(Array.isArray(body.eventos), "eventos debe ser arreglo");
+  });
   } finally {
     if (idsTemp.length > 0) {
       await pool.query("DELETE FROM usuarios WHERE id = ANY($1::bigint[])", [idsTemp]).catch(() => {});
