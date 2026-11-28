@@ -15,9 +15,39 @@
  */
 
 const fetch = require("node-fetch");
+const crypto = require("crypto");
+const path = require("path");
+const fs = require("fs");
+const dotenv = require("dotenv");
+const bcrypt = require("bcrypt");
+const { Pool } = require("pg");
 
 const BASE = "http://localhost:3000/api";
 let productoId = null; // ID del producto creado durante las pruebas
+let usuarioPruebaId = null; // ID del usuario temporal creado en pruebas de auth
+let tempAdminId = null;
+let tempCajeroId = null;
+let tempAdminEmail = null;
+let tempAdminPass = null;
+let tempCajeroEmail = null;
+let tempCajeroPass = null;
+let tokenAdmin = null;
+let tokenCajero = null;
+
+function cargarEnv() {
+  const envPaths = [
+    path.resolve(__dirname, "../../.env.local"),
+    path.resolve(__dirname, "../../.env"),
+    path.resolve(__dirname, "../.env.local"),
+    path.resolve(__dirname, "../.env"),
+  ];
+  for (const p of envPaths) {
+    if (fs.existsSync(p)) {
+      dotenv.config({ path: p });
+      break;
+    }
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Utilidades
@@ -43,33 +73,40 @@ function assert(condicion, mensaje) {
   if (!condicion) throw new Error(mensaje || "Aserción fallida");
 }
 
-async function get(path) {
-  const res = await fetch(`${BASE}${path}`);
+function buildHeaders(token = tokenAdmin, withJson = false) {
+  const h = {};
+  if (withJson) h["Content-Type"] = "application/json";
+  if (token) h["Authorization"] = `Bearer ${token}`;
+  return h;
+}
+
+async function get(path, token = tokenAdmin) {
+  const res = await fetch(`${BASE}${path}`, { headers: buildHeaders(token, false) });
   return { status: res.status, body: await res.json() };
 }
 
-async function post(path, data) {
+async function post(path, data, token = tokenAdmin) {
   const res = await fetch(`${BASE}${path}`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: buildHeaders(token, true),
     body: JSON.stringify(data),
   });
   return { status: res.status, body: await res.json() };
 }
 
-async function put(path, data) {
+async function put(path, data, token = tokenAdmin) {
   const res = await fetch(`${BASE}${path}`, {
     method: "PUT",
-    headers: { "Content-Type": "application/json" },
+    headers: buildHeaders(token, true),
     body: JSON.stringify(data),
   });
   return { status: res.status, body: await res.json() };
 }
 
-async function patch(path, data) {
+async function patch(path, data, token = tokenAdmin) {
   const res = await fetch(`${BASE}${path}`, {
     method: "PATCH",
-    headers: { "Content-Type": "application/json" },
+    headers: buildHeaders(token, true),
     body: JSON.stringify(data),
   });
   return { status: res.status, body: await res.json() };
@@ -88,6 +125,23 @@ async function limpiar(pool) {
       console.warn(`  ⚠️  No se pudo limpiar el producto de prueba: ${e.message}`);
     }
   }
+  if (usuarioPruebaId) {
+    try {
+      await pool.query("DELETE FROM usuarios WHERE id = $1", [usuarioPruebaId]);
+      console.log(`  🧹 Limpieza: usuario de prueba ID ${usuarioPruebaId} eliminado`);
+    } catch (e) {
+      console.warn(`  ⚠️  No se pudo limpiar el usuario de prueba: ${e.message}`);
+    }
+  }
+  const idsTemp = [tempAdminId, tempCajeroId].filter(Boolean);
+  if (idsTemp.length > 0) {
+    try {
+      await pool.query("DELETE FROM usuarios WHERE id = ANY($1::bigint[])", [idsTemp]);
+      console.log(`  🧹 Limpieza: usuarios efímeros de suite (${idsTemp.join(", ")}) eliminados`);
+    } catch (e) {
+      console.warn(`  ⚠️  No se pudieron limpiar los usuarios efímeros: ${e.message}`);
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -103,9 +157,107 @@ async function pruebasSalud() {
   });
 
   await test("GET /db-test conecta con Neon correctamente", async () => {
-    const { status, body } = await get("/db-test");
+    const { status, body } = await get("/db-test", null);
     assert(status === 200, `Esperaba 200, recibí ${status}`);
     assert(body.status === "ok", "No pudo conectar con Neon");
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Pruebas de autenticación, usuarios y control de roles
+// ---------------------------------------------------------------------------
+async function pruebasAuthYUsuarios() {
+  console.log("\n🔐 Autenticación, Usuarios y Roles");
+
+  await test("GET /insumos sin token devuelve 401", async () => {
+    const { status } = await get("/insumos", null);
+    assert(status === 401, `Esperaba 401, recibí ${status}`);
+  });
+
+  await test("POST /auth/login con contraseña inválida devuelve 401", async () => {
+    const { status } = await post("/auth/login", {
+      correo: tempAdminEmail,
+      password: "PasswordIncorrecta_" + crypto.randomBytes(6).toString("hex"),
+    }, null);
+    assert(status === 401, `Esperaba 401, recibí ${status}`);
+  });
+
+  await test("POST /auth/login como admin devuelve 200 y token", async () => {
+    const { status, body } = await post("/auth/login", {
+      correo: tempAdminEmail,
+      password: tempAdminPass,
+    }, null);
+    assert(status === 200, `Esperaba 200, recibí ${status}`);
+    assert(body.token && body.usuario?.rol === "admin", "Debe devolver token y rol admin");
+    tokenAdmin = body.token;
+  });
+
+  await test("POST /auth/login como cajero devuelve 200 y token", async () => {
+    const { status, body } = await post("/auth/login", {
+      correo: tempCajeroEmail,
+      password: tempCajeroPass,
+    }, null);
+    assert(status === 200, `Esperaba 200, recibí ${status}`);
+    assert(body.token && body.usuario?.rol === "cajero", "Debe devolver token y rol cajero");
+    tokenCajero = body.token;
+  });
+
+  await test("GET /auth/me con token válido devuelve usuario actual", async () => {
+    const { status, body } = await get("/auth/me", tokenAdmin);
+    assert(status === 200, `Esperaba 200, recibí ${status}`);
+    assert(body.correo === tempAdminEmail, "Correo debe coincidir");
+  });
+
+  await test("GET /usuarios como cajero devuelve 403", async () => {
+    const { status } = await get("/usuarios", tokenCajero);
+    assert(status === 403, `Esperaba 403, recibí ${status}`);
+  });
+
+  await test("GET /usuarios como admin lista usuarios sin password_hash", async () => {
+    const { status, body } = await get("/usuarios", tokenAdmin);
+    assert(status === 200, `Esperaba 200, recibí ${status}`);
+    assert(Array.isArray(body) && body.length >= 2, "Debe listar al menos 2 usuarios");
+    assert(body.every((u) => u.password_hash === undefined), "No debe exponer password_hash");
+  });
+
+  await test("POST y PATCH /usuarios permiten a admin crear y desactivar usuario", async () => {
+    const correoTemp = `test.user.${Date.now()}@heladosdelvalle.com`;
+    const creacion = await post("/usuarios", {
+      nombre: "Usuario Temporal Test",
+      correo: correoTemp,
+      password: "TempPass123!",
+      rol: "cajero",
+    }, tokenAdmin);
+    assert(creacion.status === 201, `Esperaba 201, recibí ${creacion.status}`);
+    assert(creacion.body.id, "Debe devolver id del usuario creado");
+    usuarioPruebaId = creacion.body.id;
+
+    const edicion = await patch(`/usuarios/${usuarioPruebaId}`, {
+      nombre: "Usuario Temporal Editado",
+      activo: false,
+    }, tokenAdmin);
+    assert(edicion.status === 200, `Esperaba 200 en PATCH, recibí ${edicion.status}`);
+    assert(edicion.body.activo === false, "Debe quedar inactivo");
+  });
+
+  await test("Cajero puede consultar GET /productos y /insumos pero recibe 403 al escribir o ver inventario/recetas", async () => {
+    const gProd = await get("/productos", tokenCajero);
+    assert(gProd.status === 200, `GET /productos cajero esperaba 200, recibí ${gProd.status}`);
+
+    const gIns = await get("/insumos", tokenCajero);
+    assert(gIns.status === 200, `GET /insumos cajero esperaba 200, recibí ${gIns.status}`);
+
+    const pProd = await post("/productos", { nombre: "No Permitido", precio_venta: 10 }, tokenCajero);
+    assert(pProd.status === 403, `POST /productos cajero esperaba 403, recibí ${pProd.status}`);
+
+    const pIns = await post("/insumos", { nombre: "No Permitido", unidad_medida: "g", costo_unitario: 1 }, tokenCajero);
+    assert(pIns.status === 403, `POST /insumos cajero esperaba 403, recibí ${pIns.status}`);
+
+    const gInv = await get("/inventario/resumen", tokenCajero);
+    assert(gInv.status === 403, `GET /inventario/resumen cajero esperaba 403, recibí ${gInv.status}`);
+
+    const gRec = await get("/productos/1/receta", tokenCajero);
+    assert(gRec.status === 403, `GET /productos/1/receta cajero esperaba 403, recibí ${gRec.status}`);
   });
 }
 
@@ -528,47 +680,59 @@ async function main() {
     return;
   }
 
-  await pruebasSalud();
-  await pruebasInsumos();
-  await pruebasInventario();
-  await pruebasProductos();
-
-  // Obtener insumos reales para las pruebas de recetas
-  const { body: insumos } = await get("/insumos");
-  const insumoIds = insumos
-    .filter((i) => i.activo && Number(i.costo_unitario) > 0)
-    .slice(0, 3)
-    .map((i) => i.id);
-
-  if (insumoIds.length < 2) {
-    console.log(
-      "\n⚠️  Se necesitan al menos 2 insumos activos con costo_unitario > 0 para las pruebas de recetas."
-    );
-    console.log("   Las pruebas de recetas se omitirán parcialmente.");
-  }
-
-  await pruebasRecetas(insumoIds);
-
-  // Limpieza
-  const path = require("path");
-  const fs = require("fs");
-  const dotenv = require("dotenv");
-  const envPaths = [
-    path.resolve(__dirname, "../../.env.local"),
-    path.resolve(__dirname, "../../.env"),
-    path.resolve(__dirname, "../.env.local"),
-    path.resolve(__dirname, "../.env"),
-  ];
-  for (const p of envPaths) {
-    if (fs.existsSync(p)) {
-      dotenv.config({ path: p });
-      break;
-    }
-  }
-  const { Pool } = require("pg");
+  cargarEnv();
   const pool = new Pool({ connectionString: process.env.DATABASE_URL });
-  await limpiar(pool);
-  await pool.end();
+
+  try {
+    // Crear usuarios temporales efímeros para esta ejecución (sin contraseñas fijas en el repo)
+    const sufijo = `${Date.now()}_${crypto.randomBytes(4).toString("hex")}`;
+    tempAdminEmail = `test.admin.${sufijo}@heladosdelvalle.test`;
+    tempAdminPass = crypto.randomBytes(16).toString("hex");
+    tempCajeroEmail = `test.cajero.${sufijo}@heladosdelvalle.test`;
+    tempCajeroPass = crypto.randomBytes(16).toString("hex");
+
+    const hashAdmin = await bcrypt.hash(tempAdminPass, 10);
+    const hashCajero = await bcrypt.hash(tempCajeroPass, 10);
+
+    const rAdmin = await pool.query(
+      `INSERT INTO usuarios (nombre, correo, password_hash, rol, activo)
+       VALUES ($1, $2, $3, 'admin', TRUE) RETURNING id`,
+      ["Admin Test Efimero", tempAdminEmail, hashAdmin]
+    );
+    tempAdminId = rAdmin.rows[0].id;
+
+    const rCajero = await pool.query(
+      `INSERT INTO usuarios (nombre, correo, password_hash, rol, activo)
+       VALUES ($1, $2, $3, 'cajero', TRUE) RETURNING id`,
+      ["Cajero Test Efimero", tempCajeroEmail, hashCajero]
+    );
+    tempCajeroId = rCajero.rows[0].id;
+
+    await pruebasSalud();
+    await pruebasAuthYUsuarios();
+    await pruebasInsumos();
+    await pruebasInventario();
+    await pruebasProductos();
+
+    // Obtener insumos reales para las pruebas de recetas
+    const { body: insumos } = await get("/insumos");
+    const insumoIds = insumos
+      .filter((i) => i.activo && Number(i.costo_unitario) > 0)
+      .slice(0, 3)
+      .map((i) => i.id);
+
+    if (insumoIds.length < 2) {
+      console.log(
+        "\n⚠️  Se necesitan al menos 2 insumos activos con costo_unitario > 0 para las pruebas de recetas."
+      );
+      console.log("   Las pruebas de recetas se omitirán parcialmente.");
+    }
+
+    await pruebasRecetas(insumoIds);
+  } finally {
+    await limpiar(pool);
+    await pool.end();
+  }
 
   // Resumen
   console.log("\n" + "─".repeat(50));

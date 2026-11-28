@@ -1,6 +1,8 @@
 /**
  * Layout principal con barra lateral fija (Sidebar).
- * Envuelve todas las páginas de la aplicación.
+ * Muestra menú según rol del usuario autenticado.
+ * - admin: 8 módulos (incluye Usuarios)
+ * - cajero: Ventas/POS, Productos, Eventos, Insumos (solo lectura en estos últimos 3)
  */
 import { useState } from 'react'
 import {
@@ -11,14 +13,17 @@ import {
   BookOpen,
   ShoppingCart,
   Calendar,
+  Users,
   ChevronRight,
   Bell,
   Search,
   Menu,
   X,
+  LogOut,
 } from 'lucide-react'
+import { useAuth } from '../context/AuthContext.jsx'
 
-const NAV = [
+const NAV_ADMIN = [
   { id: 'dashboard',  label: 'Dashboard',   icon: LayoutDashboard },
   { id: 'insumos',    label: 'Insumos',      icon: Package },
   { id: 'inventario', label: 'Inventario',   icon: BarChart2 },
@@ -26,37 +31,46 @@ const NAV = [
   { id: 'recetas',    label: 'Recetas',      icon: BookOpen },
   { id: 'ventas',     label: 'Ventas / POS', icon: ShoppingCart },
   { id: 'eventos',    label: 'Eventos',      icon: Calendar },
+  { id: 'usuarios',   label: 'Usuarios',     icon: Users },
+]
+
+const NAV_CAJERO = [
+  { id: 'ventas',    label: 'Ventas / POS', icon: ShoppingCart },
+  { id: 'productos', label: 'Productos',    icon: ShoppingBag },
+  { id: 'eventos',   label: 'Eventos',      icon: Calendar },
+  { id: 'insumos',   label: 'Insumos',      icon: Package },
 ]
 
 export default function Layout({ seccion, onNavegar, alertasCount = 0, children }) {
   const [menuAbierto, setMenuAbierto] = useState(false)
-  const modulo = NAV.find((n) => n.id === seccion)?.label ?? ''
+  const { usuario, logout } = useAuth()
+
+  const nav = usuario?.rol === 'admin' ? NAV_ADMIN : NAV_CAJERO
+  const modulo = nav.find((n) => n.id === seccion)?.label ?? ''
+
+  // Inicial del avatar (primera letra del nombre)
+  const inicial = (usuario?.nombre || 'U')[0].toUpperCase()
+  const rolLabel = usuario?.rol === 'admin' ? 'Administrador' : 'Cajero'
 
   return (
-    <div style={{ display: 'flex', height: '100svh', overflow: 'hidden', background: '#FAF7F2', fontFamily: "var(--font-body)" }}>
+    <div style={{ display: 'flex', height: '100svh', overflow: 'hidden', background: '#FAF7F2', fontFamily: 'var(--font-body)' }}>
 
       {/* ── Overlay móvil ── */}
       {menuAbierto && (
         <div
           onClick={() => setMenuAbierto(false)}
-          style={{
-            position: 'fixed', inset: 0, zIndex: 40,
-            background: 'rgba(0,0,0,0.4)',
-          }}
+          style={{ position: 'fixed', inset: 0, zIndex: 40, background: 'rgba(0,0,0,0.4)' }}
         />
       )}
 
       {/* ── Sidebar ── */}
       <aside
         style={{
-          width: 224,
-          flexShrink: 0,
+          width: 224, flexShrink: 0,
           background: '#3D2209',
-          display: 'flex',
-          flexDirection: 'column',
+          display: 'flex', flexDirection: 'column',
           zIndex: 50,
           transition: 'transform 0.25s',
-          // En móvil se oculta con transform
           transform: menuAbierto ? 'translateX(0)' : undefined,
         }}
         className="sidebar"
@@ -81,7 +95,7 @@ export default function Layout({ seccion, onNavegar, alertasCount = 0, children 
 
         {/* Nav */}
         <nav style={{ flex: 1, padding: '12px 10px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 2 }}>
-          {NAV.map(({ id, label, icon: Icon }) => {
+          {nav.map(({ id, label, icon: Icon }) => {
             const activo = seccion === id
             return (
               <button
@@ -90,16 +104,13 @@ export default function Layout({ seccion, onNavegar, alertasCount = 0, children 
                 style={{
                   width: '100%',
                   display: 'flex', alignItems: 'center', gap: 10,
-                  padding: '9px 12px',
-                  borderRadius: 8,
+                  padding: '9px 12px', borderRadius: 8,
                   border: 'none',
                   borderLeft: activo ? '2px solid #E8A44A' : '2px solid transparent',
                   background: activo ? 'rgba(232,164,74,0.12)' : 'transparent',
                   color: activo ? '#E8A44A' : 'rgba(255,248,242,0.65)',
-                  fontSize: 14,
-                  fontWeight: 500,
-                  cursor: 'pointer',
-                  textAlign: 'left',
+                  fontSize: 14, fontWeight: 500,
+                  cursor: 'pointer', textAlign: 'left',
                   transition: 'all 0.15s',
                 }}
               >
@@ -110,20 +121,39 @@ export default function Layout({ seccion, onNavegar, alertasCount = 0, children 
           })}
         </nav>
 
-        {/* Usuario */}
+        {/* Usuario + Cerrar sesión */}
         <div style={{ padding: '12px 16px', borderTop: '1px solid rgba(255,248,242,0.08)' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
             <div style={{
               width: 28, height: 28, borderRadius: '50%',
               background: '#E8A44A',
               display: 'flex', alignItems: 'center', justifyContent: 'center',
-              fontSize: 11, fontWeight: 700, color: '#3D2209',
-            }}>A</div>
-            <div>
-              <p style={{ color: '#FFF8F2', fontSize: 12, fontWeight: 500 }}>Ana García</p>
-              <p style={{ color: 'rgba(255,248,242,0.4)', fontSize: 10 }}>Administradora</p>
+              fontSize: 11, fontWeight: 700, color: '#3D2209', flexShrink: 0,
+            }}>{inicial}</div>
+            <div style={{ overflow: 'hidden' }}>
+              <p style={{ color: '#FFF8F2', fontSize: 12, fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {usuario?.nombre || '—'}
+              </p>
+              <p style={{ color: 'rgba(255,248,242,0.4)', fontSize: 10 }}>{rolLabel}</p>
             </div>
           </div>
+          <button
+            onClick={logout}
+            style={{
+              width: '100%',
+              display: 'flex', alignItems: 'center', gap: 8,
+              padding: '7px 10px', borderRadius: 6,
+              border: 'none', background: 'rgba(255,248,242,0.06)',
+              color: 'rgba(255,248,242,0.5)',
+              fontSize: 12, cursor: 'pointer',
+              transition: 'all 0.15s',
+            }}
+            onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(255,248,242,0.12)'; e.currentTarget.style.color = '#FFF8F2' }}
+            onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(255,248,242,0.06)'; e.currentTarget.style.color = 'rgba(255,248,242,0.5)' }}
+          >
+            <LogOut size={13} />
+            Cerrar sesión
+          </button>
         </div>
       </aside>
 
@@ -141,7 +171,6 @@ export default function Layout({ seccion, onNavegar, alertasCount = 0, children 
           boxShadow: '0 1px 4px rgba(0,0,0,0.04)',
         }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            {/* Botón hamburguesa (solo móvil via CSS) */}
             <button
               className="sidebar-toggle"
               onClick={() => setMenuAbierto((v) => !v)}
@@ -167,9 +196,7 @@ export default function Layout({ seccion, onNavegar, alertasCount = 0, children 
                 }}
               />
             </div>
-            <button
-              style={{ position: 'relative', padding: 7, borderRadius: 8, border: 'none', background: 'transparent', color: '#78716c' }}
-            >
+            <button style={{ position: 'relative', padding: 7, borderRadius: 8, border: 'none', background: 'transparent', color: '#78716c' }}>
               <Bell size={16} />
               {alertasCount > 0 && (
                 <span style={{
@@ -183,7 +210,7 @@ export default function Layout({ seccion, onNavegar, alertasCount = 0, children 
               background: '#6B3F1C',
               display: 'flex', alignItems: 'center', justifyContent: 'center',
               fontSize: 12, fontWeight: 700, color: '#FFF8F2',
-            }}>A</div>
+            }}>{inicial}</div>
           </div>
         </header>
 
@@ -206,4 +233,3 @@ export default function Layout({ seccion, onNavegar, alertasCount = 0, children 
     </div>
   )
 }
-

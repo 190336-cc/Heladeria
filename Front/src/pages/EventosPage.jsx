@@ -24,7 +24,7 @@ const inputStyle = {
   fontSize: 13, outline: 'none', width: '100%', background: 'white',
 }
 
-export default function EventosPage() {
+export default function EventosPage({ soloLectura = false }) {
   const [eventos, setEventos] = useState([])
   const [tipos, setTipos] = useState([])
   const [cargando, setCargando] = useState(true)
@@ -146,18 +146,20 @@ export default function EventosPage() {
             {eventos.length} eventos registrados · {fmtMoneda(totalVentas)} acumulado en ventas
           </p>
         </div>
-        <button
-          onClick={() => { setAgregando(true); setError(null); setMensaje(null); }}
-          style={{
-            display: 'inline-flex', alignItems: 'center', gap: 6,
-            padding: '8px 16px', borderRadius: 8, border: 'none',
-            background: '#6B3F1C', color: '#FFF8F2',
-            fontSize: 13, fontWeight: 500, cursor: 'pointer',
-            flexShrink: 0,
-          }}
-        >
-          <Plus size={14} /> Nuevo evento
-        </button>
+        {!soloLectura && (
+          <button
+            onClick={() => { setAgregando(true); setError(null); setMensaje(null); }}
+            style={{
+              display: 'inline-flex', alignItems: 'center', gap: 6,
+              padding: '8px 16px', borderRadius: 8, border: 'none',
+              background: '#6B3F1C', color: '#FFF8F2',
+              fontSize: 13, fontWeight: 500, cursor: 'pointer',
+              flexShrink: 0,
+            }}
+          >
+            <Plus size={14} /> Nuevo evento
+          </button>
+        )}
       </div>
 
       {mensaje && (
@@ -171,7 +173,7 @@ export default function EventosPage() {
       )}
 
       {/* Formulario de nuevo evento */}
-      {agregando && (
+      {!soloLectura && agregando && (
         <div style={{
           background: 'white', borderRadius: 12, border: '1px solid #e7e5e4',
           boxShadow: '0 4px 16px rgba(0,0,0,0.06)', padding: 24,

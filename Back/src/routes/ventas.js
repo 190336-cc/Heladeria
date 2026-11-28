@@ -112,8 +112,9 @@ router.get("/:id", async (req, res) => {
 // Registrar venta con validación y descuento atómico de stock por receta
 // ---------------------------------------------------------------------------
 router.post("/", async (req, res) => {
+  // usuario_id proviene del token JWT (req.user.id), inyectado por verifyToken
+  const usuario_id = req.user.id;
   const {
-    usuario_id = 1,
     evento_id = null,
     metodo_pago,
     items,

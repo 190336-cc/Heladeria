@@ -16,16 +16,16 @@ const tiposPermitidos = [
 // POST /api/inventario/movimientos
 // Registrar una entrada, merma o ajuste
 router.post("/movimientos", async (req, res) => {
-  const { insumo_id, usuario_id, tipo, cantidad, motivo } = req.body;
-  const finalUsuarioId = usuario_id ?? 1;
+  const { insumo_id, tipo, cantidad, motivo } = req.body;
+  // usuario_id proviene del token JWT (req.user.id), inyectado por verifyToken
+  const finalUsuarioId = req.user.id;
 
   if (
     !/^\d+$/.test(String(insumo_id ?? "")) ||
-    !/^\d+$/.test(String(finalUsuarioId ?? "")) ||
     !tiposPermitidos.includes(tipo)
   ) {
     return res.status(400).json({
-      message: "El insumo, usuario o tipo de movimiento no es válido",
+      message: "El insumo o tipo de movimiento no es válido",
       tiposPermitidos,
     });
   }

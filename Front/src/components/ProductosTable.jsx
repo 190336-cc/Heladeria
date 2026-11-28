@@ -6,6 +6,7 @@ export default function ProductosTable({
   onEditar,
   onCambiarEstado,
   cargando,
+  soloLectura = false,
 }) {
   if (!productos.length && !cargando) {
     return (
@@ -210,60 +211,82 @@ export default function ProductosTable({
                 style={{
                   display: 'flex',
                   alignItems: 'center',
-                  justifyContent: 'space-between',
+                  justifyContent: soloLectura ? 'flex-end' : 'space-between',
                   paddingTop: 12,
                   borderTop: '1px solid #f5f5f4',
                   marginTop: 'auto',
                 }}
               >
-                <button
-                  type="button"
-                  onClick={() => onEditar(prod)}
-                  disabled={cargando}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 5,
-                    padding: '5px 8px',
-                    borderRadius: 6,
-                    border: 'none',
-                    background: 'transparent',
-                    color: '#57534e',
-                    fontSize: 13,
-                    fontWeight: 500,
-                    cursor: cargando ? 'not-allowed' : 'pointer',
-                    transition: 'background 0.12s',
-                  }}
-                  onMouseEnter={(e) => (e.currentTarget.style.background = '#f5f5f4')}
-                  onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
-                >
-                  <Pencil size={14} color="#78716c" />
-                  <span>Editar</span>
-                </button>
+                {!soloLectura && (
+                  <button
+                    type="button"
+                    onClick={() => onEditar(prod)}
+                    disabled={cargando}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 5,
+                      padding: '5px 8px',
+                      borderRadius: 6,
+                      border: 'none',
+                      background: 'transparent',
+                      color: '#57534e',
+                      fontSize: 13,
+                      fontWeight: 500,
+                      cursor: cargando ? 'not-allowed' : 'pointer',
+                      transition: 'background 0.12s',
+                    }}
+                    onMouseEnter={(e) => (e.currentTarget.style.background = '#f5f5f4')}
+                    onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
+                  >
+                    <Pencil size={14} color="#78716c" />
+                    <span>Editar</span>
+                  </button>
+                )}
 
-                <button
-                  type="button"
-                  onClick={() => onCambiarEstado(prod)}
-                  disabled={cargando}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 5,
-                    padding: '4px 10px',
-                    borderRadius: 6,
-                    border: `1px solid ${esActivo ? '#a7f3d0' : '#e5e7eb'}`,
-                    background: esActivo ? '#d1fae5' : '#f3f4f6',
-                    color: esActivo ? '#059669' : '#6b7280',
-                    fontSize: 12,
-                    fontWeight: 600,
-                    cursor: cargando ? 'not-allowed' : 'pointer',
-                    transition: 'all 0.15s',
-                  }}
-                  title={esActivo ? 'Desactivar disponibilidad' : 'Activar disponibilidad'}
-                >
-                  {esActivo ? <Check size={13} /> : <X size={13} />}
-                  <span>{esActivo ? 'Disponible' : 'No disponible'}</span>
-                </button>
+                {soloLectura ? (
+                  <span
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 5,
+                      padding: '4px 10px',
+                      borderRadius: 6,
+                      border: `1px solid ${esActivo ? '#a7f3d0' : '#e5e7eb'}`,
+                      background: esActivo ? '#d1fae5' : '#f3f4f6',
+                      color: esActivo ? '#059669' : '#6b7280',
+                      fontSize: 12,
+                      fontWeight: 600,
+                    }}
+                  >
+                    {esActivo ? <Check size={13} /> : <X size={13} />}
+                    <span>{esActivo ? 'Disponible' : 'No disponible'}</span>
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => onCambiarEstado(prod)}
+                    disabled={cargando}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 5,
+                      padding: '4px 10px',
+                      borderRadius: 6,
+                      border: `1px solid ${esActivo ? '#a7f3d0' : '#e5e7eb'}`,
+                      background: esActivo ? '#d1fae5' : '#f3f4f6',
+                      color: esActivo ? '#059669' : '#6b7280',
+                      fontSize: 12,
+                      fontWeight: 600,
+                      cursor: cargando ? 'not-allowed' : 'pointer',
+                      transition: 'all 0.15s',
+                    }}
+                    title={esActivo ? 'Desactivar disponibilidad' : 'Activar disponibilidad'}
+                  >
+                    {esActivo ? <Check size={13} /> : <X size={13} />}
+                    <span>{esActivo ? 'Disponible' : 'No disponible'}</span>
+                  </button>
+                )}
               </div>
             </div>
           </div>

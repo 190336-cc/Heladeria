@@ -6,7 +6,7 @@ import ProductoForm from '../components/ProductoForm.jsx'
 import ProductosTable from '../components/ProductosTable.jsx'
 import Spinner from '../components/Spinner.jsx'
 
-export default function ProductosPage() {
+export default function ProductosPage({ soloLectura = false }) {
   const [productos, setProductos] = useState([])
   const [cargando, setCargando] = useState(true)
   const [guardando, setGuardando] = useState(false)
@@ -200,30 +200,32 @@ export default function ProductosPage() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={abrirCrear}
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 6,
-            padding: '9px 18px',
-            borderRadius: 8,
-            border: 'none',
-            background: '#6B3F1C',
-            color: '#FFF8F2',
-            fontSize: 13,
-            fontWeight: 600,
-            cursor: 'pointer',
-            boxShadow: '0 2px 4px rgba(107, 63, 28, 0.2)',
-            transition: 'background 0.15s',
-          }}
-          onMouseEnter={(e) => (e.currentTarget.style.background = '#562f12')}
-          onMouseLeave={(e) => (e.currentTarget.style.background = '#6B3F1C')}
-        >
-          <Plus size={16} />
-          Nuevo producto
-        </button>
+        {!soloLectura && (
+          <button
+            type="button"
+            onClick={abrirCrear}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              padding: '9px 18px',
+              borderRadius: 8,
+              border: 'none',
+              background: '#6B3F1C',
+              color: '#FFF8F2',
+              fontSize: 13,
+              fontWeight: 600,
+              cursor: 'pointer',
+              boxShadow: '0 2px 4px rgba(107, 63, 28, 0.2)',
+              transition: 'background 0.15s',
+            }}
+            onMouseEnter={(e) => (e.currentTarget.style.background = '#562f12')}
+            onMouseLeave={(e) => (e.currentTarget.style.background = '#6B3F1C')}
+          >
+            <Plus size={16} />
+            Nuevo producto
+          </button>
+        )}
       </div>
 
       {/* Alertas globales */}
@@ -308,6 +310,7 @@ export default function ProductosPage() {
           onEditar={abrirEditar}
           onCambiarEstado={handleCambiarEstado}
           cargando={guardando}
+          soloLectura={soloLectura}
         />
       )}
 

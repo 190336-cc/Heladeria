@@ -91,7 +91,6 @@ export default function MovimientoForm({ insumos, onRegistrar, cargando }) {
 
     const payload = {
       insumo_id: Number(campos.insumo_id),
-      usuario_id: 1, // Usuario administrador activo
       tipo: campos.tipo,
       cantidad: cantidadNum,
       motivo: campos.motivo.trim(),

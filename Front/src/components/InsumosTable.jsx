@@ -1,7 +1,7 @@
 import { Pencil, Power } from 'lucide-react'
 import { fmtMoneda, fmtStock } from '../utils/formatters.js'
 
-export default function InsumosTable({ insumos, onEditar, onCambiarEstado, cargando }) {
+export default function InsumosTable({ insumos, onEditar, onCambiarEstado, cargando, soloLectura = false }) {
   if (!insumos.length && !cargando) {
     return (
       <div
@@ -86,7 +86,7 @@ export default function InsumosTable({ insumos, onEditar, onCambiarEstado, carga
               <th style={{ ...thStyle, textAlign: 'right' }}>COSTO UNIT.</th>
               <th style={{ ...thStyle, textAlign: 'center' }}>ESTADO</th>
               <th style={{ ...thStyle, textAlign: 'center' }}>ACTIVO</th>
-              <th style={{ ...thStyle, textAlign: 'right' }}>ACCIONES</th>
+              {!soloLectura && <th style={{ ...thStyle, textAlign: 'right' }}>ACCIONES</th>}
             </tr>
           </thead>
           <tbody>
@@ -247,39 +247,41 @@ export default function InsumosTable({ insumos, onEditar, onCambiarEstado, carga
                   </td>
 
                   {/* Acciones */}
-                  <td style={{ ...tdStyle, textAlign: 'right' }}>
-                    <div
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        justifyContent: 'flex-end',
-                        gap: 4,
-                      }}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => onEditar(ins)}
-                        disabled={cargando}
-                        title="Editar insumo"
-                        style={actionBtnStyle}
-                      >
-                        <Pencil size={15} color="#57534e" />
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => onCambiarEstado(ins)}
-                        disabled={cargando}
-                        title={ins.activo ? 'Desactivar insumo' : 'Activar insumo'}
+                  {!soloLectura && (
+                    <td style={{ ...tdStyle, textAlign: 'right' }}>
+                      <div
                         style={{
-                          ...actionBtnStyle,
-                          color: ins.activo ? '#dc2626' : '#059669',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'flex-end',
+                          gap: 4,
                         }}
                       >
-                        <Power size={14} color={ins.activo ? '#78716c' : '#10b981'} />
-                      </button>
-                    </div>
-                  </td>
+                        <button
+                          type="button"
+                          onClick={() => onEditar(ins)}
+                          disabled={cargando}
+                          title="Editar insumo"
+                          style={actionBtnStyle}
+                        >
+                          <Pencil size={15} color="#57534e" />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => onCambiarEstado(ins)}
+                          disabled={cargando}
+                          title={ins.activo ? 'Desactivar insumo' : 'Activar insumo'}
+                          style={{
+                            ...actionBtnStyle,
+                            color: ins.activo ? '#dc2626' : '#059669',
+                          }}
+                        >
+                          <Power size={14} color={ins.activo ? '#78716c' : '#10b981'} />
+                        </button>
+                      </div>
+                    </td>
+                  )}
                 </tr>
               )
             })}

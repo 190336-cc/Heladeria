@@ -8,7 +8,32 @@
  */
 
 const fetch = require("node-fetch");
+const crypto = require("crypto");
+const path = require("path");
+const fs = require("fs");
+const dotenv = require("dotenv");
+const bcrypt = require("bcrypt");
+const { Pool } = require("pg");
+
 const BASE = "http://localhost:3000/api";
+
+let tokenAdmin = null;
+let tokenCajero = null;
+
+function cargarEnv() {
+  const envPaths = [
+    path.resolve(__dirname, "../../.env.local"),
+    path.resolve(__dirname, "../../.env"),
+    path.resolve(__dirname, "../.env.local"),
+    path.resolve(__dirname, "../.env"),
+  ];
+  for (const p of envPaths) {
+    if (fs.existsSync(p)) {
+      dotenv.config({ path: p });
+      break;
+    }
+  }
+}
 
 let passed = 0;
 let failed = 0;
@@ -31,24 +56,31 @@ function assert(condicion, mensaje) {
   if (!condicion) throw new Error(mensaje || "Aserción fallida");
 }
 
-async function get(path) {
-  const res = await fetch(`${BASE}${path}`);
+function headers(token = tokenAdmin, json = false) {
+  const h = {};
+  if (json) h["Content-Type"] = "application/json";
+  if (token) h["Authorization"] = `Bearer ${token}`;
+  return h;
+}
+
+async function get(path, token = tokenAdmin) {
+  const res = await fetch(`${BASE}${path}`, { headers: headers(token, false) });
   return { status: res.status, body: await res.json() };
 }
 
-async function post(path, data) {
+async function post(path, data, token = tokenAdmin) {
   const res = await fetch(`${BASE}${path}`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: headers(token, true),
     body: JSON.stringify(data),
   });
   return { status: res.status, body: await res.json() };
 }
 
-async function put(path, data) {
+async function put(path, data, token = tokenAdmin) {
   const res = await fetch(`${BASE}${path}`, {
     method: "PUT",
-    headers: { "Content-Type": "application/json" },
+    headers: headers(token, true),
     body: JSON.stringify(data),
   });
   return { status: res.status, body: await res.json() };
@@ -59,12 +91,67 @@ async function run() {
 
   // Verificar conexión inicial
   try {
-    const salud = await get("/health");
+    const salud = await get("/health", null);
     assert(salud.status === 200, "El servidor debe responder 200 en /health");
-  } catch (e) {
+  } catch {
     console.error("❌ El servidor no está respondiendo en http://localhost:3000. Inicia el backend antes de correr las pruebas.");
     process.exit(1);
   }
+
+  cargarEnv();
+  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+  const idsTemp = [];
+
+  try {
+    // Crear usuarios efímeros para autenticar la suite sin credenciales fijas
+    const sufijo = `${Date.now()}_${crypto.randomBytes(4).toString("hex")}`;
+    const adminEmail = `test.ve.admin.${sufijo}@heladosdelvalle.test`;
+    const adminPass = crypto.randomBytes(16).toString("hex");
+    const cajeroEmail = `test.ve.cajero.${sufijo}@heladosdelvalle.test`;
+    const cajeroPass = crypto.randomBytes(16).toString("hex");
+
+    const rAdmin = await pool.query(
+      `INSERT INTO usuarios (nombre, correo, password_hash, rol, activo)
+       VALUES ($1, $2, $3, 'admin', TRUE) RETURNING id`,
+      ["Admin VE Test", adminEmail, await bcrypt.hash(adminPass, 10)]
+    );
+    idsTemp.push(rAdmin.rows[0].id);
+
+    const rCajero = await pool.query(
+      `INSERT INTO usuarios (nombre, correo, password_hash, rol, activo)
+       VALUES ($1, $2, $3, 'cajero', TRUE) RETURNING id`,
+      ["Cajero VE Test", cajeroEmail, await bcrypt.hash(cajeroPass, 10)]
+    );
+    idsTemp.push(rCajero.rows[0].id);
+
+    // Autenticar admin y cajero para la suite
+    const loginAdmin = await post("/auth/login", {
+      correo: adminEmail,
+      password: adminPass,
+    }, null);
+    assert(loginAdmin.status === 200 && loginAdmin.body.token, "Login admin debe funcionar");
+    tokenAdmin = loginAdmin.body.token;
+
+    const loginCajero = await post("/auth/login", {
+      correo: cajeroEmail,
+      password: cajeroPass,
+    }, null);
+    assert(loginCajero.status === 200 && loginCajero.body.token, "Login cajero debe funcionar");
+    tokenCajero = loginCajero.body.token;
+
+  await test("Cajero recibe 403 en /dashboard/resumen y POST /eventos, pero 200 en GET /eventos y GET /ventas", async () => {
+    const dash = await get("/dashboard/resumen", tokenCajero);
+    assert(dash.status === 403, `Dashboard para cajero esperaba 403, recibí ${dash.status}`);
+
+    const evPost = await post("/eventos", { nombre: "No permitido", fecha_inicio: "2026-12-01" }, tokenCajero);
+    assert(evPost.status === 403, `POST /eventos para cajero esperaba 403, recibí ${evPost.status}`);
+
+    const evGet = await get("/eventos", tokenCajero);
+    assert(evGet.status === 200, `GET /eventos para cajero esperaba 200, recibí ${evGet.status}`);
+
+    const venGet = await get("/ventas", tokenCajero);
+    assert(venGet.status === 200, `GET /ventas para cajero esperaba 200, recibí ${venGet.status}`);
+  });
 
   // 1. Dashboard
   await test("GET /dashboard/resumen responde 200 con estructura de KPIs completa", async () => {
@@ -197,6 +284,12 @@ async function run() {
     assert(status === 200, `Status esperado 200, recibido ${status}`);
     assert(Array.isArray(body), "debe responder un arreglo");
   });
+  } finally {
+    if (idsTemp.length > 0) {
+      await pool.query("DELETE FROM usuarios WHERE id = ANY($1::bigint[])", [idsTemp]).catch(() => {});
+    }
+    await pool.end();
+  }
 
   console.log(`\n🏁 Resultado: ${passed} pasadas, ${failed} fallidas`);
   if (failed > 0) process.exit(1);

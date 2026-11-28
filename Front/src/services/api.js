@@ -1,11 +1,6 @@
 /**
  * Capa centralizada de comunicación con el backend.
- * Todos los componentes deben importar desde aquí; ninguno debe
- * hacer fetch() directamente.
- *
- * Los campos NUMERIC de PostgreSQL llegan como strings; las
- * funciones que los devuelven los convierten a Number cuando
- * es necesario para comparaciones o cálculos en JS.
+ * Inyecta el token JWT automáticamente desde localStorage y maneja respuestas 401.
  */
 
 const BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000/api'
@@ -13,13 +8,22 @@ const BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000/api'
 // ---------------------------------------------------------------------------
 // Helper interno
 // ---------------------------------------------------------------------------
-
 async function request(path, options = {}) {
-  const url = `${BASE_URL}${path}`
-  const res = await fetch(url, {
-    headers: { 'Content-Type': 'application/json', ...options.headers },
-    ...options,
-  })
+  const token = localStorage.getItem('hdv_token')
+  const headers = {
+    'Content-Type': 'application/json',
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...options.headers,
+  }
+
+  const res = await fetch(`${BASE_URL}${path}`, { ...options, headers })
+
+  // Sesión expirada o token inválido → limpiar y notificar a AuthContext
+  if (res.status === 401) {
+    localStorage.removeItem('hdv_token')
+    localStorage.removeItem('hdv_usuario')
+    window.dispatchEvent(new Event('hdv:logout'))
+  }
 
   let data
   try {
@@ -39,9 +43,34 @@ async function request(path, options = {}) {
 }
 
 // ---------------------------------------------------------------------------
+// Auth
+// ---------------------------------------------------------------------------
+export const authApi = {
+  me: () => request('/auth/me'),
+}
+
+// ---------------------------------------------------------------------------
+// Usuarios (solo admin)
+// ---------------------------------------------------------------------------
+export const usuariosApi = {
+  listar: () => request('/usuarios'),
+
+  crear: (body) =>
+    request('/usuarios', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+
+  editar: (id, body) =>
+    request(`/usuarios/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    }),
+}
+
+// ---------------------------------------------------------------------------
 // Insumos
 // ---------------------------------------------------------------------------
-
 export const insumosApi = {
   listar: () => request('/insumos'),
 
@@ -69,7 +98,6 @@ export const insumosApi = {
 // ---------------------------------------------------------------------------
 // Inventario
 // ---------------------------------------------------------------------------
-
 export const inventarioApi = {
   resumen: () => request('/inventario/resumen'),
 
@@ -87,7 +115,6 @@ export const inventarioApi = {
 // ---------------------------------------------------------------------------
 // Productos
 // ---------------------------------------------------------------------------
-
 export const productosApi = {
   listar: (params = {}) => {
     const query = new URLSearchParams()
@@ -123,7 +150,6 @@ export const productosApi = {
 // ---------------------------------------------------------------------------
 // Recetas
 // ---------------------------------------------------------------------------
-
 export const recetasApi = {
   obtener: (productoId) => request(`/productos/${productoId}/receta`),
 
@@ -141,7 +167,6 @@ export const recetasApi = {
 // ---------------------------------------------------------------------------
 // Ventas / POS
 // ---------------------------------------------------------------------------
-
 export const ventasApi = {
   listar: (params = {}) => {
     const query = new URLSearchParams()
@@ -163,7 +188,6 @@ export const ventasApi = {
 // ---------------------------------------------------------------------------
 // Eventos
 // ---------------------------------------------------------------------------
-
 export const eventosApi = {
   listar: (params = {}) => {
     const query = new URLSearchParams()
@@ -198,7 +222,6 @@ export const eventosApi = {
 // ---------------------------------------------------------------------------
 // Dashboard
 // ---------------------------------------------------------------------------
-
 export const dashboardApi = {
   resumen: () => request('/dashboard/resumen'),
 }

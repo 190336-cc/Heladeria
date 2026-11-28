@@ -106,7 +106,6 @@ export default function VentasPage() {
     setExito(null)
 
     const payload = {
-      usuario_id: 1,
       evento_id: eventoSeleccionado ? Number(eventoSeleccionado) : null,
       metodo_pago: pago,
       items: orden.map((it) => ({

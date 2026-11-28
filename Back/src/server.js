@@ -17,6 +17,14 @@ for (const p of envPaths) {
   }
 }
 
+if (!process.env.JWT_SECRET || !process.env.JWT_SECRET.trim()) {
+  console.error(
+    "\n❌  Falta la variable de entorno obligatoria JWT_SECRET.\n" +
+      "    Configúrala en .env.local o .env antes de iniciar el servidor.\n"
+  );
+  process.exit(1);
+}
+
 const app = require("./app");
 
 const PORT = process.env.PORT || 3000;
